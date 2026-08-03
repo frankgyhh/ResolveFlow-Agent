@@ -26,9 +26,7 @@ async def get_redis_saver():
     from langgraph.checkpoint.redis.jsonplus_redis import JsonPlusRedisSerializer
 
     async with AsyncRedisSaver.from_conn_string(_redis_url(), ttl=_ttl()) as saver:
-        saver.serde = JsonPlusRedisSerializer(
-            allowed_msgpack_modules=CHECKPOINT_ALLOWED_TYPES
-        )
+        saver.serde = JsonPlusRedisSerializer(allowed_msgpack_modules=CHECKPOINT_ALLOWED_TYPES)
         await saver.asetup()
         yield saver
 

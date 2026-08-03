@@ -28,9 +28,7 @@ async def main() -> None:
         help="Optional Markdown path for a human-readable evaluation report.",
     )
     parser.add_argument("--triage-mode", choices=("rule", "deepseek"), default="rule")
-    parser.add_argument(
-        "--generation-mode", choices=("template", "deepseek"), default="template"
-    )
+    parser.add_argument("--generation-mode", choices=("template", "deepseek"), default="template")
     parser.add_argument("--model", help="Model name used by DeepSeek evaluation modes.")
     parser.add_argument(
         "--confirm-api-cost",

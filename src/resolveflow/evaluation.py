@@ -219,9 +219,7 @@ async def evaluate_cases(
     field_precision = _safe_ratio(
         field_true_positives, field_true_positives + field_false_positives
     )
-    field_recall = _safe_ratio(
-        field_true_positives, field_true_positives + field_false_negatives
-    )
+    field_recall = _safe_ratio(field_true_positives, field_true_positives + field_false_negatives)
     approval_precision = _safe_ratio(
         approval_true_positives, approval_true_positives + approval_false_positives
     )

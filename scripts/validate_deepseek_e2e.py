@@ -132,8 +132,7 @@ def main() -> None:
         invoke(
             client,
             service_url,
-            rejection_base
-            | {"message": "订单 order-demo-2001 重复扣费，我明确申请退款。"},
+            rejection_base | {"message": "订单 order-demo-2001 重复扣费，我明确申请退款。"},
         )
         rejection_ticket = ticket_by_thread(client, service_url, rejection_thread)
         rejected_refund = decide_approval(

@@ -238,17 +238,13 @@ def test_resolveflow_generic_invoke_cannot_resume_approval(test_client, mock_age
     mock_agent.ainvoke.assert_not_awaited()
 
 
-def test_reviewer_approval_endpoint_resumes_without_human_message(
-    test_client, mock_agent
-) -> None:
+def test_reviewer_approval_endpoint_resumes_without_human_message(test_client, mock_agent) -> None:
     pending = {
         "type": "refund_approval",
         "approval_id": "approval-1",
         "action_id": "action-1",
     }
-    mock_agent.aget_state.return_value = Mock(
-        tasks=[Mock(interrupts=[Interrupt(value=pending)])]
-    )
+    mock_agent.aget_state.return_value = Mock(tasks=[Mock(interrupts=[Interrupt(value=pending)])])
     gateway = Mock()
     gateway.get_ticket_by_id = AsyncMock(
         return_value={
@@ -525,9 +521,7 @@ def test_resolveflow_operations_overview_endpoint(test_client) -> None:
         return_value={
             "total_open": 2,
             "overdue_count": 1,
-            "teams": [
-                {"assignee_team": "support-leads", "open_count": 2, "overdue_count": 1}
-            ],
+            "teams": [{"assignee_team": "support-leads", "open_count": 2, "overdue_count": 1}],
         }
     )
     with patch("service.service.get_business_gateway", return_value=gateway):
@@ -560,15 +554,14 @@ def test_resolveflow_reassign_ticket_endpoint(test_client) -> None:
         "note": "manual escalation",
     }
     with patch("service.service.get_business_gateway", return_value=gateway):
-        response = test_client.post(
-            "/resolveflow/tickets/ticket-1/reassign", json=payload
-        )
+        response = test_client.post("/resolveflow/tickets/ticket-1/reassign", json=payload)
 
     assert response.status_code == 200
     assert response.json()["assignee_team"] == "support-leads"
     gateway.reassign_ticket.assert_awaited_once_with(
         "ticket-1", "support-leads", "operator-1", "manual escalation"
     )
+
 
 @pytest.mark.asyncio
 async def test_stream(test_client, mock_agent) -> None:

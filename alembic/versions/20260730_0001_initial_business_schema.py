@@ -129,9 +129,7 @@ def upgrade() -> None:
         sa.Column("error", sa.Text(), nullable=True),
         sa.PrimaryKeyConstraint("action_id"),
     )
-    op.create_index(
-        op.f("ix_tool_executions_status"), "tool_executions", ["status"], unique=False
-    )
+    op.create_index(op.f("ix_tool_executions_status"), "tool_executions", ["status"], unique=False)
     op.create_index(
         op.f("ix_tool_executions_ticket_id"), "tool_executions", ["ticket_id"], unique=False
     )

@@ -21,9 +21,7 @@ def test_refund_is_assigned_to_billing_ops_with_four_hour_sla() -> None:
     ticket = _ticket()
     now = ticket.created_at + timedelta(minutes=2)
 
-    update = collaboration_update(
-        ticket, TicketCategory.REFUND, TicketPriority.NORMAL, now
-    )
+    update = collaboration_update(ticket, TicketCategory.REFUND, TicketPriority.NORMAL, now)
 
     assert update["assignee_team"] == "billing-ops"
     assert update["assigned_at"] == now

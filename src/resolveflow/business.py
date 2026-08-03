@@ -50,9 +50,7 @@ class BusinessToolGateway:
 
     def list_customer_orders(self, customer_id: str) -> dict[str, Any]:
         self._customer(customer_id)
-        orders = [
-            dict(order) for order in self.orders if order["customer_id"] == customer_id
-        ]
+        orders = [dict(order) for order in self.orders if order["customer_id"] == customer_id]
         orders.sort(key=lambda order: str(order["order_id"]), reverse=True)
         return {"customer_id": customer_id, "count": len(orders), "orders": orders}
 
@@ -76,9 +74,7 @@ class BusinessToolGateway:
             "top_score": evidence[0].score if evidence else 0.0,
         }
 
-    def issue_refund(
-        self, customer_id: str, order_id: str, approval_id: str
-    ) -> dict[str, Any]:
+    def issue_refund(self, customer_id: str, order_id: str, approval_id: str) -> dict[str, Any]:
         self._customer(customer_id)
         order = next(
             (
@@ -217,9 +213,7 @@ async def execute_gateway_action(
                 raise BusinessToolError("Approved refund requires approval_id")
             if not order_id:
                 raise BusinessToolError("Approved refund requires order_id")
-            return await _await_if_needed(
-                gateway.issue_refund(customer_id, order_id, approval_id)
-            )
+            return await _await_if_needed(gateway.issue_refund(customer_id, order_id, approval_id))
         case _:
             raise BusinessToolError(f"Unsupported business tool: {action.tool_name}")
 

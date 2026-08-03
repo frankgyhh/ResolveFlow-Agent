@@ -109,9 +109,7 @@ class TicketRow(Base):
     status: Mapped[str] = mapped_column(String(32), index=True)
     product: Mapped[str | None] = mapped_column(String(128))
     product_version: Mapped[str | None] = mapped_column(String(64))
-    order_id: Mapped[str | None] = mapped_column(
-        ForeignKey("orders.order_id"), index=True
-    )
+    order_id: Mapped[str | None] = mapped_column(ForeignKey("orders.order_id"), index=True)
     assignee_team: Mapped[str | None] = mapped_column(String(64), index=True)
     assigned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     sla_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
@@ -125,9 +123,7 @@ class TicketEventRow(Base):
     __tablename__ = "ticket_events"
 
     event_id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    ticket_id: Mapped[str] = mapped_column(
-        ForeignKey("tickets.ticket_id"), index=True
-    )
+    ticket_id: Mapped[str] = mapped_column(ForeignKey("tickets.ticket_id"), index=True)
     event_type: Mapped[str] = mapped_column(String(32), index=True)
     actor_type: Mapped[str] = mapped_column(String(32))
     actor_id: Mapped[str | None] = mapped_column(String(64))
@@ -478,9 +474,7 @@ class MySQLBusinessGateway:
                     details={
                         "from_team": previous_team,
                         "assignee_team": ticket.assignee_team,
-                        "sla_due_at": ticket.sla_due_at.isoformat()
-                        if ticket.sla_due_at
-                        else None,
+                        "sla_due_at": ticket.sla_due_at.isoformat() if ticket.sla_due_at else None,
                     },
                     discriminator=ticket.assignee_team,
                 )
@@ -672,9 +666,7 @@ class MySQLBusinessGateway:
                 "offset": offset,
             }
 
-    async def operations_overview(
-        self, now: datetime | None = None
-    ) -> dict[str, Any]:
+    async def operations_overview(self, now: datetime | None = None) -> dict[str, Any]:
         now = now or datetime.now(UTC)
         terminal_statuses = {"resolved", "closed"}
         async with self.sessions() as session:
@@ -694,9 +686,7 @@ class MySQLBusinessGateway:
             workload["open_count"] = int(workload["open_count"]) + 1
             due_at = ticket.sla_due_at
             if due_at is not None:
-                comparable_due_at = (
-                    due_at.replace(tzinfo=UTC) if due_at.tzinfo is None else due_at
-                )
+                comparable_due_at = due_at.replace(tzinfo=UTC) if due_at.tzinfo is None else due_at
                 if comparable_due_at < now:
                     overdue_count += 1
                     workload["overdue_count"] = int(workload["overdue_count"]) + 1
@@ -717,9 +707,7 @@ class MySQLBusinessGateway:
         now = datetime.now(UTC)
         async with self.sessions.begin() as session:
             ticket = await session.scalar(
-                select(TicketRow)
-                .where(TicketRow.ticket_id == ticket_id)
-                .with_for_update()
+                select(TicketRow).where(TicketRow.ticket_id == ticket_id).with_for_update()
             )
             if ticket is None:
                 return None
@@ -744,9 +732,7 @@ class MySQLBusinessGateway:
             await session.flush()
             return self._ticket_queue_dict(ticket)
 
-    async def sweep_overdue_tickets(
-        self, now: datetime | None = None
-    ) -> dict[str, Any]:
+    async def sweep_overdue_tickets(self, now: datetime | None = None) -> dict[str, Any]:
         now = now or datetime.now(UTC)
         terminal_statuses = {"resolved", "closed"}
         escalated: list[str] = []
@@ -780,9 +766,7 @@ class MySQLBusinessGateway:
                     details={
                         "from_team": previous_team,
                         "assignee_team": ticket.assignee_team,
-                        "sla_due_at": ticket.sla_due_at.isoformat()
-                        if ticket.sla_due_at
-                        else None,
+                        "sla_due_at": ticket.sla_due_at.isoformat() if ticket.sla_due_at else None,
                         "escalation_level": ticket.escalation_level,
                     },
                     discriminator=str(ticket.escalation_level),

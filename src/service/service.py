@@ -224,11 +224,7 @@ async def _handle_input(
         task for task in state.tasks if hasattr(task, "interrupts") and task.interrupts
     ]
 
-    if (
-        interrupted_tasks
-        and agent_id == "resolveflow-agent"
-        and not allow_resolveflow_resume
-    ):
+    if interrupted_tasks and agent_id == "resolveflow-agent" and not allow_resolveflow_resume:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Pending ResolveFlow approvals must be handled in the reviewer workspace",

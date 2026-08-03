@@ -32,9 +32,7 @@ def upgrade() -> None:
         ),
     )
     op.create_index(op.f("ix_tickets_thread_id"), "tickets", ["thread_id"], unique=False)
-    op.create_index(
-        op.f("ix_tickets_assignee_team"), "tickets", ["assignee_team"], unique=False
-    )
+    op.create_index(op.f("ix_tickets_assignee_team"), "tickets", ["assignee_team"], unique=False)
     op.create_index(op.f("ix_tickets_sla_due_at"), "tickets", ["sla_due_at"], unique=False)
 
     op.create_table(

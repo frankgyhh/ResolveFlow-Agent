@@ -47,8 +47,7 @@ def migration_mode(table_names: set[str]) -> str:
         return "stamp_baseline"
     missing = ", ".join(sorted(BASELINE_TABLES - present_business_tables))
     raise RuntimeError(
-        "Refusing to migrate a partial unmanaged ResolveFlow schema. "
-        f"Missing tables: {missing}"
+        f"Refusing to migrate a partial unmanaged ResolveFlow schema. Missing tables: {missing}"
     )
 
 

@@ -18,20 +18,12 @@ def test_service_with_fake_model():
 
 @pytest.mark.docker
 def test_service_with_app():
-    """Test the service using the app.
+    """Test that the ResolveFlow customer workspace loads against the service.
 
     This test requires the service container to be running with USE_FAKE_MODEL=true
     """
     at = AppTest.from_file("../../src/streamlit_app.py").run()
-    assert at.chat_message[0].avatar == "assistant"
-    welcome = at.chat_message[0].markdown[0].value
-    assert welcome.startswith("Hello! I'm an AI-powered research assistant")
     assert not at.exception
-
-    at.sidebar.selectbox[1].set_value("chatbot")
-    at.chat_input[0].set_value("What is the weather in Tokyo?").run()
-    assert at.chat_message[0].avatar == "user"
-    assert at.chat_message[0].markdown[0].value == "What is the weather in Tokyo?"
-    assert at.chat_message[1].avatar == "assistant"
-    assert at.chat_message[1].markdown[0].value == "This is a test response from the fake model."
-    assert not at.exception
+    assert len(at.chat_input) == 1
+    assert at.chat_input[0].placeholder.startswith("描述客户问题")
+    assert any(button.label == "查询我的订单" for button in at.button)

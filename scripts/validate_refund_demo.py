@@ -61,9 +61,7 @@ async def _invoke(client: httpx.AsyncClient, service_url: str, payload: dict[str
 
 
 async def _history(client: httpx.AsyncClient, service_url: str, thread_id: str) -> dict:
-    response = await client.post(
-        f"{service_url}/{AGENT_ID}/history", json={"thread_id": thread_id}
-    )
+    response = await client.post(f"{service_url}/{AGENT_ID}/history", json={"thread_id": thread_id})
     response.raise_for_status()
     return response.json()
 
@@ -205,7 +203,9 @@ async def validate(service_url: str) -> dict[str, Any]:
         clarification = await _invoke(
             client, service_url, base_payload | {"message": INCOMPLETE_MESSAGE}
         )
-        _require(not clarification.get("interrupt"), "Incomplete refund unexpectedly reached approval")
+        _require(
+            not clarification.get("interrupt"), "Incomplete refund unexpectedly reached approval"
+        )
         _require("订单号" in clarification["content"], "Agent did not request the missing order ID")
 
         _step("supplying the order ID and waiting at the approval boundary")
@@ -253,8 +253,10 @@ async def validate(service_url: str) -> dict[str, Any]:
             reviewer_id="demo-e2e-reviewer",
             note="订单号、重复扣款标记与退款金额核验通过",
         )
-        _require("docs.resolveflow.local/billing/duplicate-charge" in resolved["content"],
-                 "Final answer is missing the duplicate-charge RAG citation")
+        _require(
+            "docs.resolveflow.local/billing/duplicate-charge" in resolved["content"],
+            "Final answer is missing the duplicate-charge RAG citation",
+        )
         completed_history = await _history(client, service_url, thread_id)
         _require(
             completed_history.get("pending_interrupt") is None,
@@ -296,9 +298,7 @@ async def validate(service_url: str) -> dict[str, Any]:
         )
 
         _step("checking the operations queue, workload metrics, and manual reassignment")
-        overview_response = await client.get(
-            f"{service_url}/resolveflow/operations/overview"
-        )
+        overview_response = await client.get(f"{service_url}/resolveflow/operations/overview")
         overview_response.raise_for_status()
         operations_overview = overview_response.json()
         _require(

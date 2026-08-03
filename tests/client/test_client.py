@@ -399,9 +399,7 @@ def test_get_operations_overview(agent_client) -> None:
     payload = {
         "total_open": 3,
         "overdue_count": 1,
-        "teams": [
-            {"assignee_team": "billing-ops", "open_count": 3, "overdue_count": 1}
-        ],
+        "teams": [{"assignee_team": "billing-ops", "open_count": 3, "overdue_count": 1}],
     }
     response = Response(
         200,
@@ -450,9 +448,7 @@ def test_decide_ticket_approval(agent_client) -> None:
     response = Response(
         200,
         json={"type": "ai", "content": "退款已完成。"},
-        request=Request(
-            "POST", "http://test/resolveflow/tickets/ticket-1/approval"
-        ),
+        request=Request("POST", "http://test/resolveflow/tickets/ticket-1/approval"),
     )
     with patch("httpx.post", return_value=response) as mock_post:
         result = agent_client.decide_ticket_approval(

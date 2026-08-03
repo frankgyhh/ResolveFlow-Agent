@@ -96,9 +96,7 @@ async def test_deepseek_generates_natural_but_grounded_dialogue(
         )
 
     monkeypatch.setattr("resolveflow.generation.settings.DEEPSEEK_API_KEY", SecretStr("test-key"))
-    monkeypatch.setattr(
-        "resolveflow.generation.generate_dialogue_with_deepseek", fake_dialogue
-    )
+    monkeypatch.setattr("resolveflow.generation.generate_dialogue_with_deepseek", fake_dialogue)
     config: RunnableConfig = {
         "configurable": {
             "dialogue_generation_mode": "deepseek",
@@ -127,9 +125,7 @@ async def test_auto_dialogue_falls_back_if_model_invents_business_fact(
         return DialogueReply(customer_reply="我查到 order-fake-999，可以直接退款。")
 
     monkeypatch.setattr("resolveflow.generation.settings.DEEPSEEK_API_KEY", SecretStr("test-key"))
-    monkeypatch.setattr(
-        "resolveflow.generation.generate_dialogue_with_deepseek", hallucinated
-    )
+    monkeypatch.setattr("resolveflow.generation.generate_dialogue_with_deepseek", hallucinated)
     config: RunnableConfig = {
         "configurable": {
             "dialogue_generation_mode": "auto",

@@ -66,18 +66,14 @@ def ground_turn_decision(text: str, decision: TurnDecision) -> TurnDecision:
     if decision.intent == TurnIntent.SWITCH:
         category = decision.category
         if category == TicketCategory.ORDER:
-            return decision.model_copy(
-                update={"intent": TurnIntent.QUERY_ORDERS, "category": None}
-            )
+            return decision.model_copy(update={"intent": TurnIntent.QUERY_ORDERS, "category": None})
         if category in {
             None,
             TicketCategory.GENERAL,
             TicketCategory.UNKNOWN,
             TicketCategory.REFUND,
         }:
-            return decision.model_copy(
-                update={"intent": TurnIntent.CONTINUE, "category": None}
-            )
+            return decision.model_copy(update={"intent": TurnIntent.CONTINUE, "category": None})
     if decision.confidence < 0.55:
         fallback = rule_turn_decision(text)
         return fallback.model_copy(update={"reasoning": "low-confidence model fallback"})

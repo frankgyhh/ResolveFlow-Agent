@@ -40,9 +40,7 @@ def _support_terms(text: str) -> set[str]:
     return bigrams | words
 
 
-def _general_evidence_is_relevant(
-    ticket: SupportTicket, evidence: EvidenceReference
-) -> bool:
+def _general_evidence_is_relevant(ticket: SupportTicket, evidence: EvidenceReference) -> bool:
     query_terms = _support_terms(f"{ticket.subject} {ticket.description}")
     evidence_terms = _support_terms(f"{evidence.title} {evidence.excerpt}")
     return evidence.score >= 0.2 and bool(query_terms & evidence_terms)
@@ -77,12 +75,9 @@ def template_response(
 
     if action.tool_name == "search_support_policy":
         relevant_evidence = evidence[0] if evidence else None
-        if (
-            relevant_evidence is None
-            or (
-                ticket.category.value == "general"
-                and not _general_evidence_is_relevant(ticket, relevant_evidence)
-            )
+        if relevant_evidence is None or (
+            ticket.category.value == "general"
+            and not _general_evidence_is_relevant(ticket, relevant_evidence)
         ):
             return GroundedResponse(
                 summary="未找到与客户问题匹配的客服知识",
@@ -188,8 +183,7 @@ def _validate_dialogue_reply(
     required_groups: list[tuple[str, ...]],
 ) -> None:
     mentioned_orders = {
-        value.lower()
-        for value in re.findall(r"\border-[a-z0-9][a-z0-9-]*\b", reply, re.IGNORECASE)
+        value.lower() for value in re.findall(r"\border-[a-z0-9][a-z0-9-]*\b", reply, re.IGNORECASE)
     }
     allowed_orders = {value.lower() for value in allowed_order_ids}
     if mentioned_orders - allowed_orders:
@@ -227,15 +221,11 @@ async def generate_dialogue_reply(
     if not should_use_deepseek:
         return fallback, GenerationSource.TEMPLATE, None
     if settings.DEEPSEEK_API_KEY is None:
-        raise ValueError(
-            "DEEPSEEK_API_KEY is required when dialogue_generation_mode is deepseek"
-        )
+        raise ValueError("DEEPSEEK_API_KEY is required when dialogue_generation_mode is deepseek")
 
     model_name = model_name or DeepseekModelName.DEEPSEEK_V4_FLASH
     try:
-        result = await generate_dialogue_with_deepseek(
-            purpose, verified_facts, model_name
-        )
+        result = await generate_dialogue_with_deepseek(purpose, verified_facts, model_name)
         _validate_dialogue_reply(
             result.customer_reply,
             allowed_order_ids=allowed_order_ids or [],

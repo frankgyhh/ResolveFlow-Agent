@@ -73,9 +73,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_constraint(
-        "fk_refunds_payment_id_payment_transactions", "refunds", type_="foreignkey"
-    )
+    op.drop_constraint("fk_refunds_payment_id_payment_transactions", "refunds", type_="foreignkey")
     op.drop_index(op.f("ix_refunds_payment_id"), table_name="refunds")
     op.drop_column("refunds", "payment_id")
 

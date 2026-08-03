@@ -33,12 +33,8 @@ def main() -> None:
             wait_until="domcontentloaded",
             timeout=180_000,
         )
-        mobile.locator('[data-testid="stChatInput"]').wait_for(
-            state="visible", timeout=180_000
-        )
-        mobile.screenshot(
-            path=MEDIA_DIR / "resolveflow-light-mobile.png", full_page=True
-        )
+        mobile.locator('[data-testid="stChatInput"]').wait_for(state="visible", timeout=180_000)
+        mobile.screenshot(path=MEDIA_DIR / "resolveflow-light-mobile.png", full_page=True)
         mobile.close()
 
         page.goto(
