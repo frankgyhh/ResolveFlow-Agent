@@ -1,0 +1,654 @@
+import asyncio
+import inspect
+import json
+import logging
+import warnings
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+from typing import Annotated, Any
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, status
+from fastapi.responses import StreamingResponse
+from fastapi.routing import APIRoute
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from langchain_core._api import LangChainBetaWarning
+from langchain_core.messages import AIMessage, AIMessageChunk, AnyMessage, HumanMessage, ToolMessage
+from langchain_core.runnables import RunnableConfig
+from langfuse import Langfuse  # type: ignore[import-untyped]
+from langfuse.langchain import (
+    CallbackHandler,  # type: ignore[import-untyped]
+)
+from langgraph.types import Command, Interrupt
+from langsmith import Client as LangsmithClient
+from langsmith import uuid7
+
+from agents import DEFAULT_AGENT, AgentGraph, get_agent, get_all_agent_info, load_agent
+from core import settings
+from core.settings import BusinessBackend
+from memory import initialize_database, initialize_store
+from resolveflow.business import _await_if_needed, get_business_gateway
+from resolveflow.knowledge import get_knowledge_retriever
+from schema import (
+    ChatHistory,
+    ChatHistoryInput,
+    ChatMessage,
+    Feedback,
+    FeedbackResponse,
+    OperationsOverview,
+    ServiceMetadata,
+    SlaSweepResult,
+    StreamInput,
+    TicketApprovalRequest,
+    TicketDetail,
+    TicketQueueItem,
+    TicketQueueResponse,
+    TicketReassignRequest,
+    UserInput,
+)
+from service.agui import router as agui_router
+from service.utils import (
+    convert_message_content_to_string,
+    ensure_model_available,
+    langchain_to_chat_message,
+    remove_tool_calls,
+)
+
+warnings.filterwarnings("ignore", category=LangChainBetaWarning)
+logger = logging.getLogger(__name__)
+CUSTOMER_SAFE_ERROR = "抱歉，本次请求暂时无法完成。工单状态已保留，请稍后重试或联系人工客服。"
+
+
+def _interrupt_message(value: Any) -> AIMessage:
+    if isinstance(value, str):
+        content = value
+    elif isinstance(value, dict) and value.get("type") == "refund_approval":
+        content = (
+            "该请求涉及退款操作，已暂停执行。请由人工审核订单、支付流水和退款金额，"
+            "然后选择批准或拒绝。"
+        )
+    else:
+        content = json.dumps(value, ensure_ascii=False, default=str)
+    return AIMessage(content=content, additional_kwargs={"interrupt": value})
+
+
+def _pending_interrupt(state: Any) -> dict[str, Any] | str | None:
+    for task in state.tasks:
+        if hasattr(task, "interrupts") and task.interrupts:
+            return task.interrupts[0].value
+    return None
+
+
+def custom_generate_unique_id(route: APIRoute) -> str:
+    """Generate idiomatic operation IDs for OpenAPI client generation."""
+    return route.name
+
+
+def verify_bearer(
+    http_auth: Annotated[
+        HTTPAuthorizationCredentials | None,
+        Depends(HTTPBearer(description="Please provide AUTH_SECRET api key.", auto_error=False)),
+    ],
+) -> None:
+    if not settings.AUTH_SECRET:
+        return
+    auth_secret = settings.AUTH_SECRET.get_secret_value()
+    if not http_auth or http_auth.credentials != auth_secret:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+    """
+    Configurable lifespan that initializes the appropriate database checkpointer, store,
+    and agents with async loading - for example for starting up MCP clients.
+    """
+    try:
+        if settings.BUSINESS_BACKEND == BusinessBackend.MYSQL:
+            from resolveflow.migrations import upgrade_business_schema
+
+            await asyncio.to_thread(upgrade_business_schema)
+        business_gateway = get_business_gateway()
+        if hasattr(business_gateway, "initialize"):
+            await _await_if_needed(business_gateway.initialize())
+        knowledge_retriever = get_knowledge_retriever()
+        if hasattr(knowledge_retriever, "initialize"):
+            await asyncio.to_thread(knowledge_retriever.initialize)
+        # Initialize both checkpointer (for short-term memory) and store (for long-term memory)
+        async with initialize_database() as saver, initialize_store() as store:
+            # Set up both components
+            if hasattr(saver, "asetup"):
+                await saver.asetup()
+            elif hasattr(saver, "setup"):  # ignore: union-attr
+                await saver.setup()
+            # Only setup store for Postgres as InMemoryStore doesn't need setup
+            if hasattr(store, "setup"):  # ignore: union-attr
+                await store.setup()
+
+            if not settings.AUTH_SECRET:
+                logger.warning(
+                    "AUTH_SECRET is not configured — all API endpoints are unauthenticated. "
+                    "Set AUTH_SECRET in your environment to enable bearer token authentication."
+                )
+
+            # Configure agents with both memory components and async loading
+            agents = get_all_agent_info()
+            for a in agents:
+                try:
+                    await load_agent(a.key)
+                    logger.info(f"Agent loaded: {a.key}")
+                except Exception as e:
+                    logger.error(f"Failed to load agent {a.key}: {e}")
+                    # Continue with other agents rather than failing startup
+
+                agent = get_agent(a.key)
+                # Set checkpointer for thread-scoped memory (conversation history)
+                agent.checkpointer = saver
+                # Set store for long-term memory (cross-conversation knowledge)
+                agent.store = store
+            yield
+    except Exception as e:
+        logger.error(f"Error during database/store/agents initialization: {e}")
+        raise
+    finally:
+        business_gateway = get_business_gateway()
+        if hasattr(business_gateway, "dispose"):
+            await _await_if_needed(business_gateway.dispose())
+
+
+app = FastAPI(lifespan=lifespan, generate_unique_id_function=custom_generate_unique_id)
+router = APIRouter(dependencies=[Depends(verify_bearer)])
+# AG-UI protocol endpoints inherit the same bearer auth - see service/agui.py
+router.include_router(agui_router)
+
+
+@router.get("/info")
+async def info() -> ServiceMetadata:
+    models = list(settings.AVAILABLE_MODELS)
+    models.sort()
+    return ServiceMetadata(
+        agents=get_all_agent_info(),
+        models=models,
+        default_agent=DEFAULT_AGENT,
+        default_model=settings.DEFAULT_MODEL,
+    )
+
+
+async def _handle_input(
+    user_input: UserInput,
+    agent: AgentGraph,
+    *,
+    agent_id: str = DEFAULT_AGENT,
+    allow_resolveflow_resume: bool = False,
+) -> tuple[dict[str, Any], UUID]:
+    """
+    Parse user input and handle any required interrupt resumption.
+    Returns kwargs for agent invocation and the run_id.
+    """
+    run_id = uuid7()
+    thread_id = user_input.thread_id or str(uuid4())
+    user_id = user_input.user_id or str(uuid4())
+
+    configurable = {"thread_id": thread_id, "user_id": user_id}
+    if user_input.model is not None:
+        ensure_model_available(user_input.model)
+        configurable["model"] = user_input.model
+
+    callbacks: list[Any] = []
+    if settings.LANGFUSE_TRACING:
+        # Initialize Langfuse CallbackHandler for Langchain (tracing)
+        langfuse_handler = CallbackHandler()
+
+        callbacks.append(langfuse_handler)
+
+    if user_input.agent_config:
+        # Check for reserved keys (including 'model' even if not in configurable)
+        reserved_keys = {"thread_id", "user_id", "model"}
+        if overlap := reserved_keys & user_input.agent_config.keys():
+            raise HTTPException(
+                status_code=422,
+                detail=f"agent_config contains reserved keys: {overlap}",
+            )
+        configurable.update(user_input.agent_config)
+
+    config = RunnableConfig(
+        configurable=configurable,
+        run_id=run_id,
+        callbacks=callbacks,
+    )
+
+    # Check for interrupts that need to be resumed
+    state = await agent.aget_state(config=config)
+
+    interrupted_tasks = [
+        task for task in state.tasks if hasattr(task, "interrupts") and task.interrupts
+    ]
+
+    if (
+        interrupted_tasks
+        and agent_id == "resolveflow-agent"
+        and not allow_resolveflow_resume
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Pending ResolveFlow approvals must be handled in the reviewer workspace",
+        )
+
+    input: Command | dict[str, Any]
+    if interrupted_tasks:
+        resume_payload = (
+            user_input.interrupt_response
+            if user_input.interrupt_response is not None
+            else user_input.message
+        )
+        input = Command(resume=resume_payload)
+    else:
+        input = {"messages": [HumanMessage(content=user_input.message)]}
+
+    kwargs = {
+        "input": input,
+        "config": config,
+    }
+
+    return kwargs, run_id
+
+
+@router.post("/{agent_id}/invoke", operation_id="invoke_with_agent_id")
+@router.post("/invoke")
+async def invoke(user_input: UserInput, agent_id: str = DEFAULT_AGENT) -> ChatMessage:
+    """
+    Invoke an agent with user input to retrieve a final response.
+
+    If agent_id is not provided, the default agent will be used.
+    Use thread_id to persist and continue a multi-turn conversation. run_id kwarg
+    is also attached to messages for recording feedback.
+    Use user_id to persist and continue a conversation across multiple threads.
+    """
+    return await _invoke_agent(user_input, agent_id)
+
+
+async def _invoke_agent(
+    user_input: UserInput,
+    agent_id: str,
+    *,
+    allow_resolveflow_resume: bool = False,
+) -> ChatMessage:
+    """Invoke an agent, optionally allowing a trusted ResolveFlow approval resume."""
+    # NOTE: Currently this only returns the last message or interrupt.
+    # In the case of an agent outputting multiple AIMessages (such as the background step
+    # in interrupt-agent, or a tool step in research-assistant), it's omitted. Arguably,
+    # you'd want to include it. You could update the API to return a list of ChatMessages
+    # in that case.
+    agent: AgentGraph = get_agent(agent_id)
+    kwargs, run_id = await _handle_input(
+        user_input,
+        agent,
+        agent_id=agent_id,
+        allow_resolveflow_resume=allow_resolveflow_resume,
+    )
+
+    try:
+        response_events: list[tuple[str, Any]] = await agent.ainvoke(**kwargs, stream_mode=["updates", "values"])  # type: ignore # fmt: skip
+        interrupt_value = next(
+            (
+                event["__interrupt__"][0].value
+                for event_type, event in reversed(response_events)
+                if event_type == "updates" and "__interrupt__" in event
+            ),
+            None,
+        )
+        response_type, response = response_events[-1]
+        if interrupt_value is not None:
+            output = langchain_to_chat_message(_interrupt_message(interrupt_value))
+        elif response_type == "values":
+            # Normal response, the agent completed successfully
+            output = langchain_to_chat_message(response["messages"][-1])
+        else:
+            raise ValueError(f"Unexpected response type: {response_type}")
+
+        output.run_id = str(run_id)
+        return output
+    except Exception as e:
+        logger.error(f"An exception occurred: {e}")
+        raise HTTPException(status_code=500, detail="Unexpected error")
+
+
+async def message_generator(
+    user_input: StreamInput, agent_id: str = DEFAULT_AGENT
+) -> AsyncGenerator[str, None]:
+    """
+    Generate a stream of messages from the agent.
+
+    This is the workhorse method for the /stream endpoint.
+    """
+    agent: AgentGraph = get_agent(agent_id)
+    kwargs, run_id = await _handle_input(user_input, agent, agent_id=agent_id)
+
+    try:
+        # Process streamed events from the graph and yield messages over the SSE stream.
+        async for stream_event in agent.astream(  # type: ignore[no-matching-overload]
+            **kwargs, stream_mode=["updates", "messages", "custom"], subgraphs=True
+        ):
+            if not isinstance(stream_event, tuple):
+                continue
+            # Handle different stream event structures based on subgraphs
+            if len(stream_event) == 3:
+                # With subgraphs=True: (node_path, stream_mode, event)
+                _, stream_mode, event = stream_event
+            else:
+                # Without subgraphs: (stream_mode, event)
+                stream_mode, event = stream_event
+            new_messages: list[Any] = []
+            if stream_mode == "updates":
+                for node, updates in event.items():
+                    # A simple approach to handle agent interrupts.
+                    # In a more sophisticated implementation, we could add
+                    # some structured ChatMessage type to return the interrupt value.
+                    if node == "__interrupt__":
+                        interrupt: Interrupt
+                        for interrupt in updates:
+                            new_messages.append(_interrupt_message(interrupt.value))
+                        continue
+                    updates = updates or {}
+                    update_messages = updates.get("messages", [])
+                    # special cases for using langgraph-supervisor library
+                    if "supervisor" in node or "sub-agent" in node:
+                        # the only tools that come from the actual agent are the handoff and handback tools
+                        if isinstance(update_messages[-1], ToolMessage):
+                            if "sub-agent" in node and len(update_messages) > 1:
+                                # If this is a sub-agent, we want to keep the last 2 messages - the handback tool, and it's result
+                                update_messages = update_messages[-2:]
+                            else:
+                                # If this is a supervisor, we want to keep the last message only - the handoff result. The tool comes from the 'agent' node.
+                                update_messages = [update_messages[-1]]
+                        else:
+                            update_messages = []
+                    new_messages.extend(update_messages)
+
+            if stream_mode == "custom":
+                new_messages = [event]
+
+            # LangGraph streaming may emit tuples: (field_name, field_value)
+            # e.g. ('content', <str>), ('tool_calls', [ToolCall,...]), ('additional_kwargs', {...}), etc.
+            # We accumulate only supported fields into `parts` and skip unsupported metadata.
+            # More info at: https://langchain-ai.github.io/langgraph/cloud/how-tos/stream_messages/
+            processed_messages = []
+            current_message: dict[str, Any] = {}
+            for message in new_messages:
+                if isinstance(message, tuple):
+                    key, value = message
+                    # Store parts in temporary dict
+                    current_message[key] = value
+                else:
+                    # Add complete message if we have one in progress
+                    if current_message:
+                        processed_messages.append(_create_ai_message(current_message))
+                        current_message = {}
+                    processed_messages.append(message)
+
+            # Add any remaining message parts
+            if current_message:
+                processed_messages.append(_create_ai_message(current_message))
+
+            for message in processed_messages:
+                try:
+                    chat_message = langchain_to_chat_message(message)
+                    chat_message.run_id = str(run_id)
+                except Exception as e:
+                    logger.error(f"Error parsing message: {e}")
+                    yield f"data: {json.dumps({'type': 'error', 'content': 'Unexpected error'})}\n\n"
+                    continue
+                # LangGraph re-sends the input message, which feels weird, so drop it
+                if chat_message.type == "human" and chat_message.content == user_input.message:
+                    continue
+                yield f"data: {json.dumps({'type': 'message', 'content': chat_message.model_dump()})}\n\n"
+
+            if stream_mode == "messages":
+                if not user_input.stream_tokens:
+                    continue
+                msg, metadata = event
+                if "skip_stream" in metadata.get("tags", []):
+                    continue
+                # For some reason, astream("messages") causes non-LLM nodes to send extra messages.
+                # Drop them.
+                if not isinstance(msg, AIMessageChunk):
+                    continue
+                content = remove_tool_calls(msg.content)
+                if content:
+                    # Empty content in the context of OpenAI usually means
+                    # that the model is asking for a tool to be invoked.
+                    # So we only print non-empty content.
+                    yield f"data: {json.dumps({'type': 'token', 'content': convert_message_content_to_string(content)})}\n\n"
+    except Exception as e:
+        logger.error(f"Error in message generator: {e}")
+        error_content = f"{CUSTOMER_SAFE_ERROR} 错误编号：{str(run_id)[:8]}"
+        yield f"data: {json.dumps({'type': 'error', 'content': error_content})}\n\n"
+    finally:
+        yield "data: [DONE]\n\n"
+
+
+def _create_ai_message(parts: dict) -> AIMessage:
+    sig = inspect.signature(AIMessage)
+    valid_keys = set(sig.parameters)
+    filtered = {k: v for k, v in parts.items() if k in valid_keys}
+    return AIMessage(**filtered)
+
+
+def _sse_response_example() -> dict[int | str, Any]:
+    return {
+        status.HTTP_200_OK: {
+            "description": "Server Sent Event Response",
+            "content": {
+                "text/event-stream": {
+                    "example": "data: {'type': 'token', 'content': 'Hello'}\n\ndata: {'type': 'token', 'content': ' World'}\n\ndata: [DONE]\n\n",
+                    "schema": {"type": "string"},
+                }
+            },
+        }
+    }
+
+
+@router.post(
+    "/{agent_id}/stream",
+    response_class=StreamingResponse,
+    responses=_sse_response_example(),
+    operation_id="stream_with_agent_id",
+)
+@router.post("/stream", response_class=StreamingResponse, responses=_sse_response_example())
+async def stream(user_input: StreamInput, agent_id: str = DEFAULT_AGENT) -> StreamingResponse:
+    """
+    Stream an agent's response to a user input, including intermediate messages and tokens.
+
+    If agent_id is not provided, the default agent will be used.
+    Use thread_id to persist and continue a multi-turn conversation. run_id kwarg
+    is also attached to all messages for recording feedback.
+    Use user_id to persist and continue a conversation across multiple threads.
+
+    Set `stream_tokens=false` to return intermediate messages but not token-by-token.
+    """
+    return StreamingResponse(
+        message_generator(user_input, agent_id),
+        media_type="text/event-stream",
+    )
+
+
+@router.post("/feedback")
+async def feedback(feedback: Feedback) -> FeedbackResponse:
+    """
+    Record feedback for a run to LangSmith.
+
+    This is a simple wrapper for the LangSmith create_feedback API, so the
+    credentials can be stored and managed in the service rather than the client.
+    See: https://api.smith.langchain.com/redoc#tag/feedback/operation/create_feedback_api_v1_feedback_post
+    """
+    client = LangsmithClient()
+    kwargs = feedback.kwargs or {}
+    client.create_feedback(
+        run_id=feedback.run_id,
+        key=feedback.key,
+        score=feedback.score,
+        **kwargs,
+    )
+    return FeedbackResponse()
+
+
+@router.post("/{agent_id}/history", operation_id="history_with_agent_id")
+@router.post("/history")
+async def history(input: ChatHistoryInput, agent_id: str = DEFAULT_AGENT) -> ChatHistory:
+    """
+    Get chat history for a thread and agent.
+
+    If agent_id is not provided, the default agent will be used.
+    """
+    agent: AgentGraph = get_agent(agent_id)
+    try:
+        state_snapshot = await agent.aget_state(
+            config=RunnableConfig(configurable={"thread_id": input.thread_id})
+        )
+        messages: list[AnyMessage] = state_snapshot.values["messages"]
+        chat_messages: list[ChatMessage] = [langchain_to_chat_message(m) for m in messages]
+        return ChatHistory(
+            messages=chat_messages,
+            pending_interrupt=_pending_interrupt(state_snapshot),
+        )
+    except Exception as e:
+        logger.error(f"An exception occurred: {e}")
+        raise HTTPException(status_code=500, detail="Unexpected error")
+
+
+@router.get("/resolveflow/threads/{thread_id}/ticket")
+async def resolveflow_ticket_by_thread(thread_id: str) -> TicketDetail:
+    """Return the persisted ticket, assignment, SLA, and audit timeline for a thread."""
+    gateway = get_business_gateway()
+    result = await _await_if_needed(gateway.get_ticket_by_thread(thread_id))
+    if result is None:
+        raise HTTPException(status_code=404, detail="ResolveFlow ticket not found")
+    return TicketDetail.model_validate(result)
+
+
+@router.post("/resolveflow/sla/sweep")
+async def sweep_resolveflow_sla() -> SlaSweepResult:
+    """Escalate open tickets whose SLA deadline has passed."""
+    gateway = get_business_gateway()
+    result = await _await_if_needed(gateway.sweep_overdue_tickets())
+    return SlaSweepResult.model_validate(result)
+
+
+@router.get("/resolveflow/tickets")
+async def resolveflow_ticket_queue(
+    status_filter: str | None = Query(default=None, alias="status"),
+    assignee_team: str | None = None,
+    priority: str | None = None,
+    overdue: bool | None = None,
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+) -> TicketQueueResponse:
+    """List the operations queue with optional status, team, priority, and SLA filters."""
+    gateway = get_business_gateway()
+    result = await _await_if_needed(
+        gateway.list_tickets(
+            status=status_filter,
+            assignee_team=assignee_team,
+            priority=priority,
+            overdue=overdue,
+            limit=limit,
+            offset=offset,
+        )
+    )
+    return TicketQueueResponse.model_validate(result)
+
+
+@router.get("/resolveflow/operations/overview")
+async def resolveflow_operations_overview() -> OperationsOverview:
+    """Return open-ticket and per-team SLA workload metrics."""
+    gateway = get_business_gateway()
+    result = await _await_if_needed(gateway.operations_overview())
+    return OperationsOverview.model_validate(result)
+
+
+@router.post("/resolveflow/tickets/{ticket_id}/reassign")
+async def reassign_resolveflow_ticket(
+    ticket_id: str, request: TicketReassignRequest
+) -> TicketQueueItem:
+    """Manually move a ticket to another team and append an audit event."""
+    gateway = get_business_gateway()
+    result = await _await_if_needed(
+        gateway.reassign_ticket(
+            ticket_id,
+            request.assignee_team,
+            request.reviewer_id,
+            request.note,
+        )
+    )
+    if result is None:
+        raise HTTPException(status_code=404, detail="ResolveFlow ticket not found")
+    return TicketQueueItem.model_validate(result)
+
+
+@router.post("/resolveflow/tickets/{ticket_id}/approval")
+async def decide_resolveflow_ticket_approval(
+    ticket_id: str, request: TicketApprovalRequest
+) -> ChatMessage:
+    """Resume a pending refund from the reviewer workspace only."""
+    gateway = get_business_gateway()
+    ticket = await _await_if_needed(gateway.get_ticket_by_id(ticket_id))
+    if ticket is None:
+        raise HTTPException(status_code=404, detail="ResolveFlow ticket not found")
+    if ticket["status"] != "waiting_approval":
+        raise HTTPException(status_code=409, detail="Ticket is not waiting for approval")
+    if request.reviewer_id == ticket["customer_id"]:
+        raise HTTPException(
+            status_code=403,
+            detail="The requester cannot approve their own refund",
+        )
+    if not ticket.get("thread_id"):
+        raise HTTPException(status_code=409, detail="Ticket has no resumable thread")
+
+    agent = get_agent("resolveflow-agent")
+    state = await agent.aget_state(
+        config=RunnableConfig(
+            configurable={
+                "thread_id": ticket["thread_id"],
+                "user_id": ticket["customer_id"],
+            }
+        )
+    )
+    pending = _pending_interrupt(state)
+    if not isinstance(pending, dict) or pending.get("type") != "refund_approval":
+        raise HTTPException(status_code=409, detail="No pending refund approval found")
+
+    return await _invoke_agent(
+        UserInput(
+            message="",
+            thread_id=ticket["thread_id"],
+            user_id=ticket["customer_id"],
+            agent_config={"generation_mode": "template"},
+            interrupt_response={
+                "approved": request.approved,
+                "reviewer_id": request.reviewer_id,
+                "note": request.note,
+            },
+        ),
+        "resolveflow-agent",
+        allow_resolveflow_resume=True,
+    )
+
+
+@app.get("/health")
+async def health_check():
+    """Health check endpoint."""
+
+    health_status = {"status": "ok"}
+
+    if settings.LANGFUSE_TRACING:
+        try:
+            langfuse = Langfuse()
+            health_status["langfuse"] = "connected" if langfuse.auth_check() else "disconnected"
+        except Exception as e:
+            logger.error(f"Langfuse connection error: {e}")
+            health_status["langfuse"] = "disconnected"
+
+    return health_status
+
+
+app.include_router(router)

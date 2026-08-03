@@ -1,0 +1,112 @@
+[
+  {
+    "id": "billing-entitlement-sync",
+    "message": "专业版订单已经扣款，但是订阅权益一直没有生效。",
+    "expected_category": "billing",
+    "expected_priority": "normal",
+    "expected_action": "lookup_subscription",
+    "expected_document": "kb-billing-subscription-sync"
+  },
+  {
+    "id": "refund-duplicate-charge",
+    "message": "订单 order-demo-2001 重复扣费了，请帮我退款。",
+    "expected_category": "refund",
+    "expected_priority": "normal",
+    "expected_action": "issue_refund",
+    "expected_document": "kb-billing-duplicate-charge",
+    "expected_order_id": "order-demo-2001",
+    "expected_requires_approval": true
+  },
+  {
+    "id": "account-login-lock",
+    "message": "账号连续登录失败，现在被锁定了。",
+    "expected_category": "account",
+    "expected_priority": "normal",
+    "expected_action": "lookup_account",
+    "expected_document": "kb-account-login-lock"
+  },
+  {
+    "id": "account-auth-403",
+    "message": "账号访问项目时提示 AUTH-403 权限错误。",
+    "expected_category": "account",
+    "expected_priority": "normal",
+    "expected_action": "lookup_account",
+    "expected_document": "kb-account-auth-403",
+    "expected_error_codes": ["AUTH-403"]
+  },
+  {
+    "id": "technical-outage",
+    "message": "生产服务宕机，所有用户都无法访问。",
+    "expected_category": "technical",
+    "expected_priority": "urgent",
+    "expected_action": "inspect_service_status",
+    "expected_document": "kb-technical-outage"
+  },
+  {
+    "id": "customer-complaint",
+    "message": "我要投诉这次服务质量，未经确认不要承诺赔偿。",
+    "expected_category": "complaint",
+    "expected_priority": "normal",
+    "expected_action": "search_support_policy",
+    "expected_document": "kb-general-complaint"
+  },
+  {
+    "id": "refund-duplicate-charge-synonym",
+    "message": "订单 order-demo-2001 扣了两次，请退回多扣的一笔。",
+    "expected_category": "refund",
+    "expected_priority": "normal",
+    "expected_action": "issue_refund",
+    "expected_document": "kb-billing-duplicate-charge",
+    "expected_order_id": "order-demo-2001",
+    "expected_requires_approval": true
+  },
+  {
+    "id": "refund-process-information",
+    "message": "退款需要等多久，人工审核流程是什么？",
+    "expected_category": "refund",
+    "expected_priority": "normal",
+    "expected_action": "search_support_policy",
+    "expected_document": "kb-refund-review-process",
+    "expected_requires_approval": false
+  },
+  {
+    "id": "billing-electronic-invoice",
+    "message": "续费付款成功后，我在哪里下载电子发票？",
+    "expected_category": "billing",
+    "expected_priority": "normal",
+    "expected_action": "lookup_subscription",
+    "expected_document": "kb-billing-invoice"
+  },
+  {
+    "id": "account-password-code",
+    "message": "忘记密码，重置时一直收不到邮箱验证码。",
+    "expected_category": "account",
+    "expected_priority": "normal",
+    "expected_action": "lookup_account",
+    "expected_document": "kb-account-password-reset"
+  },
+  {
+    "id": "technical-api-timeout",
+    "message": "API 接口持续超时，但状态页显示正常。",
+    "expected_category": "technical",
+    "expected_priority": "normal",
+    "expected_action": "inspect_service_status",
+    "expected_document": "kb-technical-timeout"
+  },
+  {
+    "id": "technical-security-leak",
+    "message": "发现安全漏洞，可能导致客户数据泄露。",
+    "expected_category": "technical",
+    "expected_priority": "urgent",
+    "expected_action": "inspect_service_status",
+    "expected_document": "kb-technical-security"
+  },
+  {
+    "id": "general-data-export",
+    "message": "如何导出工单数据？",
+    "expected_category": "general",
+    "expected_priority": "normal",
+    "expected_action": "search_support_policy",
+    "expected_document": "kb-general-data-export"
+  }
+]

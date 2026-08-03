@@ -1,0 +1,110 @@
+[
+  {
+    "document_id": "kb-billing-subscription-sync",
+    "chunk_id": "kb-billing-subscription-sync-1",
+    "title": "订阅付款成功但权益未生效",
+    "url": "https://docs.resolveflow.local/billing/subscription-sync",
+    "categories": ["billing"],
+    "product": "ResolveFlow Cloud",
+    "content": "订单支付成功后，专业版权益通常在十分钟内同步。客服应先核对订单状态、支付账号与当前登录账号是否一致，再让客户刷新会话。超过十分钟仍未生效时，应创建权益同步工单，不要要求客户重复付款。"
+  },
+  {
+    "document_id": "kb-billing-duplicate-charge",
+    "chunk_id": "kb-billing-duplicate-charge-1",
+    "title": "重复扣款与退款处理政策",
+    "url": "https://docs.resolveflow.local/billing/duplicate-charge",
+    "categories": ["billing", "refund"],
+    "product": "ResolveFlow Cloud",
+    "content": "确认同一订单发生重复扣款后，可以申请退回重复支付金额。退款属于高风险资金操作，必须由人工审核订单号、支付流水和退款金额后执行。七日内未使用的首次订阅也可以提交退款审核。"
+  },
+  {
+    "document_id": "kb-refund-review-process",
+    "chunk_id": "kb-refund-review-process-1",
+    "title": "退款申请与人工审核流程",
+    "url": "https://docs.resolveflow.local/refund/review-process",
+    "categories": ["refund"],
+    "product": "ResolveFlow Cloud",
+    "content": "退款申请提交后，后台审核人员会核对订单归属、支付流水、退款原因和金额。审核通过后系统才会执行退款，人工确认前不会发生资金操作。申请进入人工审核队列后，可以在工单中查看处理状态。处理时长受材料完整性和支付渠道影响，目前不承诺固定完成时间；信息完整的申请会按队列尽快处理。"
+  },
+  {
+    "document_id": "kb-account-login-lock",
+    "chunk_id": "kb-account-login-lock-1",
+    "title": "账号登录失败与锁定排查",
+    "url": "https://docs.resolveflow.local/account/login-lock",
+    "categories": ["account"],
+    "product": "ResolveFlow Cloud",
+    "content": "连续五次登录失败会触发三十分钟账号锁定。客服应查询账号状态，确认登录邮箱、租户和单点登录配置。账号处于 active 且未锁定时，应收集错误码和发生时间后升级排查。"
+  },
+  {
+    "document_id": "kb-account-auth-403",
+    "chunk_id": "kb-account-auth-403-1",
+    "title": "AUTH-403 权限错误处理",
+    "url": "https://docs.resolveflow.local/account/auth-403",
+    "categories": ["account", "technical"],
+    "product": "ResolveFlow Cloud",
+    "content": "AUTH-403 表示当前用户已登录但缺少资源权限。请核对用户所属租户、角色和项目成员关系。修改角色属于受控操作，需要记录变更前后权限并保留审计信息。"
+  },
+  {
+    "document_id": "kb-technical-outage",
+    "chunk_id": "kb-technical-outage-1",
+    "title": "服务不可用与大面积故障响应",
+    "url": "https://docs.resolveflow.local/technical/outage",
+    "categories": ["technical"],
+    "product": "ResolveFlow Cloud",
+    "content": "当多个用户同时无法访问服务时，应标记为紧急工单并查询服务状态和当前事故。若存在进行中的事故，向客户提供事故编号和状态页；若状态页正常，则收集区域、时间和请求 ID 后升级技术支持。"
+  },
+  {
+    "document_id": "kb-general-complaint",
+    "chunk_id": "kb-general-complaint-1",
+    "title": "客户投诉与人工升级规范",
+    "url": "https://docs.resolveflow.local/support/complaint",
+    "categories": ["complaint", "general"],
+    "product": "ResolveFlow Cloud",
+    "content": "收到服务质量投诉时，应先确认具体事件和客户期望，避免承诺未经授权的赔偿。涉及费用减免、补偿或账号变更时转人工审批，并在工单中记录事实、证据和沟通结果。"
+  },
+  {
+    "document_id": "kb-billing-invoice",
+    "chunk_id": "kb-billing-invoice-1",
+    "title": "电子发票申请与下载",
+    "url": "https://docs.resolveflow.local/billing/invoice",
+    "categories": ["billing"],
+    "product": "ResolveFlow Cloud",
+    "content": "订阅或续费付款成功后，管理员可以在账单中心选择已支付订单申请电子发票。发票生成后可在账单中心下载；订单状态不是 paid 时应先核对支付状态，不要重复提交开票申请。"
+  },
+  {
+    "document_id": "kb-account-password-reset",
+    "chunk_id": "kb-account-password-reset-1",
+    "title": "密码重置与验证码排查",
+    "url": "https://docs.resolveflow.local/account/password-reset",
+    "categories": ["account"],
+    "product": "ResolveFlow Cloud",
+    "content": "用户忘记密码或收不到重置验证码时，应核对登录邮箱、垃圾邮件目录和验证码发送频率。连续请求可能触发短暂限流；确认邮箱无误后仍未收到时，记录发生时间并升级账号支持。"
+  },
+  {
+    "document_id": "kb-technical-timeout",
+    "chunk_id": "kb-technical-timeout-1",
+    "title": "API 接口超时排查",
+    "url": "https://docs.resolveflow.local/technical/api-timeout",
+    "categories": ["technical"],
+    "product": "ResolveFlow Cloud",
+    "content": "API 接口持续超时时，先查询服务状态；状态正常时收集接口路径、区域、发生时间、请求 ID 和超时阈值。不要在未确认幂等性的情况下盲目重试写操作。"
+  },
+  {
+    "document_id": "kb-technical-security",
+    "chunk_id": "kb-technical-security-1",
+    "title": "安全漏洞与数据泄露升级流程",
+    "url": "https://docs.resolveflow.local/technical/security-incident",
+    "categories": ["technical"],
+    "product": "ResolveFlow Cloud",
+    "content": "疑似安全漏洞或客户数据泄露必须标记为紧急事件，立即保留时间、请求 ID 和影响范围并升级安全响应团队。客服不得要求客户在普通工单中粘贴密钥、密码或完整敏感数据。"
+  },
+  {
+    "document_id": "kb-general-data-export",
+    "chunk_id": "kb-general-data-export-1",
+    "title": "工单数据导出说明",
+    "url": "https://docs.resolveflow.local/support/data-export",
+    "categories": ["general"],
+    "product": "ResolveFlow Cloud",
+    "content": "具有管理员权限的用户可以在工单列表按时间和状态筛选后导出 CSV。导出内容包含工单字段但不包含密钥等敏感数据；大批量导出任务会在后台生成下载文件。"
+  }
+]

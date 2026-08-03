@@ -1,0 +1,9 @@
+{
+    "python_version": "3.12",
+    "dependencies": ["./src"],
+    "graphs": {
+        "resolveflow_agent": "./src/resolveflow/workflow.py:resolveflow_agent",
+        "research_assistant": "./src/agents/research_assistant.py:research_assistant"
+    },
+    "env": "./.env"
+}

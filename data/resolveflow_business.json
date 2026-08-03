@@ -1,0 +1,120 @@
+{
+  "customers": [
+    {
+      "customer_id": "customer-1",
+      "display_name": "演示客户一",
+      "account_status": "active",
+      "login_locked": false,
+      "tenant": "acme-cn",
+      "role": "member",
+      "plan": "professional",
+      "subscription_status": "active",
+      "entitlement_status": "pending_sync"
+    },
+    {
+      "customer_id": "demo-customer",
+      "display_name": "Docker 演示客户",
+      "account_status": "active",
+      "login_locked": false,
+      "tenant": "demo",
+      "role": "admin",
+      "plan": "professional",
+      "subscription_status": "active",
+      "entitlement_status": "pending_sync"
+    }
+  ],
+  "orders": [
+    {
+      "order_id": "order-demo-1001",
+      "customer_id": "customer-1",
+      "status": "paid",
+      "amount": 199.0,
+      "currency": "CNY",
+      "duplicate_charge": false
+    },
+    {
+      "order_id": "order-demo-2001",
+      "customer_id": "demo-customer",
+      "status": "paid",
+      "amount": 199.0,
+      "currency": "CNY",
+      "duplicate_charge": true
+    },
+    {
+      "order_id": "order-demo-2002",
+      "customer_id": "demo-customer",
+      "status": "paid",
+      "amount": 99.0,
+      "currency": "CNY",
+      "duplicate_charge": false
+    },
+    {
+      "order_id": "order-demo-2003",
+      "customer_id": "demo-customer",
+      "status": "completed",
+      "amount": 49.0,
+      "currency": "CNY",
+      "duplicate_charge": false
+    }
+  ],
+  "payments": [
+    {
+      "payment_id": "payment-demo-1001-a",
+      "order_id": "order-demo-1001",
+      "provider": "demo-pay",
+      "provider_reference": "provider-ref-1001-a",
+      "amount": 199.0,
+      "currency": "CNY",
+      "status": "settled",
+      "paid_at": "2026-07-20T09:00:00+00:00"
+    },
+    {
+      "payment_id": "payment-demo-2001-a",
+      "order_id": "order-demo-2001",
+      "provider": "demo-pay",
+      "provider_reference": "provider-ref-2001-a",
+      "amount": 199.0,
+      "currency": "CNY",
+      "status": "settled",
+      "paid_at": "2026-07-21T09:00:00+00:00"
+    },
+    {
+      "payment_id": "payment-demo-2001-b",
+      "order_id": "order-demo-2001",
+      "provider": "demo-pay",
+      "provider_reference": "provider-ref-2001-b",
+      "amount": 199.0,
+      "currency": "CNY",
+      "status": "settled",
+      "paid_at": "2026-07-21T09:00:05+00:00"
+    },
+    {
+      "payment_id": "payment-demo-2002-a",
+      "order_id": "order-demo-2002",
+      "provider": "demo-pay",
+      "provider_reference": "provider-ref-2002-a",
+      "amount": 99.0,
+      "currency": "CNY",
+      "status": "settled",
+      "paid_at": "2026-07-22T10:00:00+00:00"
+    },
+    {
+      "payment_id": "payment-demo-2003-a",
+      "order_id": "order-demo-2003",
+      "provider": "demo-pay",
+      "provider_reference": "provider-ref-2003-a",
+      "amount": 49.0,
+      "currency": "CNY",
+      "status": "settled",
+      "paid_at": "2026-07-23T11:30:00+00:00"
+    }
+  ],
+  "services": [
+    {
+      "service": "resolveflow-cloud",
+      "status": "operational",
+      "incident_id": null,
+      "updated_at": "2026-07-28T12:00:00Z"
+    }
+  ]
+}
