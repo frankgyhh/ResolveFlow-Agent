@@ -140,6 +140,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
                 except Exception as e:
                     logger.error(f"Failed to load agent {a.key}: {e}")
                     # Continue with other agents rather than failing startup
+                    continue
 
                 agent = get_agent(a.key)
                 # Set checkpointer for thread-scoped memory (conversation history)
